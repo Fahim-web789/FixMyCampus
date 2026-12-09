@@ -1,0 +1,1 @@
+"""Ticket API application package."""
