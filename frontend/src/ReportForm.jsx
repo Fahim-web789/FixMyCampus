@@ -38,7 +38,7 @@ export default function ReportForm() {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
-  const [duplicates, setDuplicates] = useState([]);
+  const [duplicates, setDuplicates] = useState(null);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -79,7 +79,7 @@ export default function ReportForm() {
     try {
       const ticket = await api.createTicket(payload);
       setCreated(ticket);
-      setDuplicates([]);
+      setDuplicates(null);
       setForm(EMPTY_FORM);
     } catch (err) {
       setError(err.message);
@@ -93,12 +93,12 @@ export default function ReportForm() {
     e.preventDefault();
     setError("");
     setCreated(null);
-    setDuplicates([]);
+    setDuplicates(null);
 
     const payload = buildPayload();
 
-    if (!payload.title || !payload.description || !payload.room) {
-      setError("Title, description and room are required.");
+    if (payload.title.length < 3 || payload.title.length > 150 || payload.description.length < 5 || !payload.room) {
+      setError("Enter a title (3–150 characters), a description (at least 5 characters) and a room.");
       return;
     }
 
@@ -111,7 +111,7 @@ export default function ReportForm() {
         buildingNo: payload.building_no,
       });
       const list = found?.duplicates || [];
-      if (list.length > 0) {
+      if (found?.count > 0 || list.length > 0) {
         setDuplicates(list);
         return; // wait for the user to confirm
       }
@@ -129,7 +129,7 @@ export default function ReportForm() {
 
   return (
     <div className="form-wrap">
-      {duplicates.length > 0 && (
+      {duplicates !== null && (
         <div className="alert warning">
           <strong>Possible duplicate detected</strong>
           <p className="dup-hint">
@@ -151,7 +151,7 @@ export default function ReportForm() {
             <button type="button" onClick={() => submitTicket(buildPayload())} disabled={busy}>
               Submit anyway
             </button>
-            <button type="button" className="ghost" onClick={() => setDuplicates([])}>
+            <button type="button" className="ghost" onClick={() => setDuplicates(null)}>
               Cancel
             </button>
           </div>
