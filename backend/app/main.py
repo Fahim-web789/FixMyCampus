@@ -10,7 +10,7 @@ from sqlalchemy import inspect, text
 from .config import settings
 from .database import Base, SessionLocal, engine
 from .models import Ticket, User, UserRole
-from .routers import auth, ml, tickets
+from .routers import admin, auth, ml, notifications, tickets
 from .security import hash_password
 
 
@@ -135,6 +135,8 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(tickets.router)
+app.include_router(notifications.router)
+app.include_router(admin.router)
 app.include_router(ml.router)
 
 
