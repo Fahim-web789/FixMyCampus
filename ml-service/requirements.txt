@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+scikit-learn
+joblib
+sentence-transformers
+pydantic
+fastapi
+uvicorn
+sentence-transformers
+faiss-cpu
