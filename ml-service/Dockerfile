@@ -8,8 +8,8 @@ ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 
 WORKDIR /app
 
-# CUDA 12.8 torch — your 621.47 driver supports it
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128
+# CPU-only torch (small download, no GPU needed inside the container)
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
