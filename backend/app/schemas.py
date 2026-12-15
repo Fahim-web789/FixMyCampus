@@ -1,41 +1,42 @@
-"""Request and response shapes (Pydantic). This is the API contract for the frontend."""
 from datetime import datetime
-from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel
 
-Status = Literal["open", "in_progress", "resolved", "closed"]
+from .models import TicketStatus
 
 
 class TicketCreate(BaseModel):
-    title: str = Field(min_length=3, max_length=200)
-    description: str = Field(min_length=5)
-    category: Optional[str] = Field(default=None, max_length=100)
-
-
-class TicketUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=3, max_length=200)
-    description: Optional[str] = Field(default=None, min_length=5)
-    category: Optional[str] = Field(default=None, max_length=100)
-    status: Optional[Status] = None
+    title: str
+    description: str
+    campus: str
+    area_type: str = "dormitory"
+    apartment: str | None = None
+    building_no: int | None = None
+    room: str
 
 
 class TicketOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     title: str
     description: str
-    category: Optional[str]
-    status: Status
+    campus: str | None
+    area_type: str | None
+    apartment: str | None
+    building_no: int | None
+    room: str | None
+    main_category: str
+    sub_category: str
+    priority: str
+    summary: str
+    status: TicketStatus
     created_at: datetime
-    updated_at: datetime
+    similarity: float | None = None
+
+    class Config:
+        from_attributes = True
 
 
-class PredictRequest(BaseModel):
-    text: str = Field(min_length=3)
-
-
-class PredictResponse(BaseModel):
-    category: str
-    confidence: Optional[float] = None
+class TicketSearchResponse(BaseModel):
+    mode: str          # "semantic" | "keyword"
+    count: int
+    items: list[TicketOut]
