@@ -1,20 +1,20 @@
-"""Application settings, read from environment variables (see .env.example)."""
-import os
+from pydantic_settings import BaseSettings
 
 
-class Settings:
-    # Database connection string. In Docker Compose this points to the db service.
-    DATABASE_URL: str = os.getenv(
-        "DATABASE_URL", "postgresql://postgres:postgres@db:5432/ticketdb"
+class Settings(BaseSettings):
+    DATABASE_URL: str = "postgresql://fixmyuser:fixmypass@db:5432/fixmycampus"
+    ML_SERVICE_URL: str = "http://ml-service:8001"
+    # Comma separated list. Defaults cover the nginx frontend on :80, the Vite
+    # dev server on :5173 and the 127.0.0.1 variants of both.
+    CORS_ORIGINS: str = (
+        "http://localhost,http://127.0.0.1,"
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:80"
     )
-    # Base URL of the ML service (used by routers/ml.py).
-    ML_SERVICE_URL: str = os.getenv("ML_SERVICE_URL", "http://ml:8001")
-    # Comma-separated list of frontend origins allowed by CORS.
-    CORS_ORIGINS: list[str] = [
-        o.strip()
-        for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
-        if o.strip()
-    ]
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
 
 settings = Settings()
