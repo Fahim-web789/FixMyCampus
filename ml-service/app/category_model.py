@@ -1,7 +1,17 @@
-from sentence_transformers import SentenceTransformer, util
-import torch
+"""Category + priority + summary prediction.
 
-_model = None
+Fixed compared with the previous version:
+1. Uses the shared embedding model (it used to load a second full copy).
+2. Reference category embeddings are cached (they were re-encoded on every request).
+3. Returns a `summary`. The backend already expected it, but the ML service never
+   sent it, so every ticket showed "No summary available".
+4. Escalates priority on emergency keywords (leak, fire, gas, no water ...).
+5. Does not force a wrong category when the match confidence is very low.
+"""
+
+import re
+
+from .embedding import encode
 
 CATEGORY_LIST = [
     {"main": "Electrical", "sub": "socket", "priority": "high"},
@@ -14,29 +24,106 @@ CATEGORY_LIST = [
     {"main": "Classroom Equipment", "sub": "projector/mic", "priority": "medium"},
 ]
 
+# Extra phrases help a small model separate similar topics.
+CATEGORY_HINTS = {
+    ("Electrical", "socket"): "power socket plug broken spark no electricity short circuit",
+    ("Electrical", "light"): "lamp light bulb dark flickering tube not working",
+    ("Network", "wifi"): "wifi internet slow disconnected cable router network down",
+    ("Plumbing", "water leak"): "water leaking pipe tap shower toilet blocked drain flood",
+    ("Furniture", "desk/chair damage"): "desk chair bed door locker broken damaged",
+    ("Sanitation", "trash/cleaning"): "garbage trash dirty rubbish smell cleaning",
+    ("Building", "wall/window damage"): "wall crack window glass ceiling roof hole",
+    ("Classroom Equipment", "projector/mic"): "projector screen microphone speaker classroom computer",
+}
 
-def _get_model():
-    global _model
-    if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
-    return _model
+URGENT_WORDS = [
+    "leak", "leaking", "flood", "flooding", "fire", "smoke", "burning", "gas",
+    "short circuit", "spark", "electric shock", "no water", "burst", "collapse",
+    "danger", "dangerous", "emergency",
+    # added after the evaluation run: hazards that were being under-rated
+    "fell", "falling", "extinguisher", "live wire", "exposed", "torn",
+    "burnt", "exploded",
+]
+HIGH_WORDS = [
+    "no power", "no electricity", "power cut", "blackout", "broken", "not working",
+    "cannot open", "stuck", "blocked", "smell", "unsafe",
+]
+
+_PRIORITY_ORDER = {"low": 0, "medium": 1, "high": 2, "urgent": 3}
+
+_ref_embeddings = None
+
+
+def _build_reference_embeddings():
+    global _ref_embeddings
+    if _ref_embeddings is None:
+        texts = []
+        for item in CATEGORY_LIST:
+            hint = CATEGORY_HINTS.get((item["main"], item["sub"]), "")
+            texts.append(f"{item['main']} {item['sub']} {hint}".strip())
+        _ref_embeddings = encode(texts)
+    return _ref_embeddings
+
+
+def _make_summary(text: str, limit: int = 120) -> str:
+    """Cheap extractive summary: first clean sentence, hard capped."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return ""
+    if len(clean) <= limit:
+        return clean
+    first = re.split(r"(?<=[.!?])\s", clean)[0]
+    if len(first) > limit:
+        first = first[:limit].rsplit(" ", 1)[0] + "..."
+    return first
+
+
+def _escalate_priority(base: str, text: str) -> str:
+    low = text.lower()
+    level = base if base in _PRIORITY_ORDER else "medium"
+
+    if any(w in low for w in URGENT_WORDS):
+        if _PRIORITY_ORDER[level] < _PRIORITY_ORDER["urgent"]:
+            level = "urgent"
+    elif any(w in low for w in HIGH_WORDS):
+        if _PRIORITY_ORDER[level] < _PRIORITY_ORDER["high"]:
+            level = "high"
+    return level
 
 
 def predict_category(text: str):
-    model = _get_model()
-    reference_texts = [f"{item['main']} {item['sub']}" for item in CATEGORY_LIST]
+    text = (text or "").strip()
+    if not text:
+        return {
+            "main_category": "Uncategorized",
+            "sub_category": "-",
+            "suggested_priority": "medium",
+            "summary": "",
+            "confidence": 0.0,
+        }
 
-    query_emb = model.encode(text, convert_to_tensor=True)
-    ref_emb = model.encode(reference_texts, convert_to_tensor=True)
+    query_emb = encode(text)
+    if query_emb.dim() > 1:  # encode() of a single string returns (dim,)
+        query_emb = query_emb.squeeze(0)
+    ref = _build_reference_embeddings()
 
-    similarities = util.cos_sim(query_emb, ref_emb)[0]
-    best_index = int(torch.argmax(similarities))
-    best_match = CATEGORY_LIST[best_index]
-    confidence = float(similarities[best_index])
+    # Both sides are L2-normalised, so a dot product equals the cosine similarity.
+    # ref: (n_categories, dim), query_emb: (dim,) -> scores: (n_categories,)
+    scores = ref @ query_emb
+    best_index = int(scores.argmax())
+    confidence = float(scores[best_index])
+    best = CATEGORY_LIST[best_index]
+
+    # Do not pretend to know a category when the text matches nothing.
+    if confidence < 0.22:
+        main, sub = "Other", "general"
+    else:
+        main, sub = best["main"], best["sub"]
 
     return {
-        "main_category": best_match["main"],
-        "sub_category": best_match["sub"],
-        "suggested_priority": best_match["priority"],
-        "confidence": round(confidence, 3)
+        "main_category": main,
+        "sub_category": sub,
+        "suggested_priority": _escalate_priority(best["priority"], text),
+        "summary": _make_summary(text),
+        "confidence": round(confidence, 3),
     }
