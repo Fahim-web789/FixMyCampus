@@ -88,16 +88,13 @@ export default function ReportForm({ onSubmitted }) {
     setCreated(null);
     setDuplicates(null);
 
+    const body = payload();
+
     if (body.title.length < 3) return setError("Please write a short title.");
     if (body.title.length > 150) return setError("Title is too long (max 150 characters).");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
     if (!body.room) return setError("Room is required.");
-
-    if (payload.title.length < 3 || payload.title.length > 150 || payload.description.length < 5 || !payload.room) {
-      setError("Enter a title (3–150 characters), a description (at least 5 characters) and a room.");
-      return;
-    }
 
     setChecking(true);
     try {
@@ -107,10 +104,15 @@ export default function ReportForm({ onSubmitted }) {
         apartment: body.apartment,
         buildingNo: body.building_no,
       });
-      const list = found?.duplicates || [];
-      if (found?.count > 0 || list.length > 0) {
-        setDuplicates(list);
-        return; // wait for the user to confirm
+      // The backend answers {duplicates, count, anonymous}; older builds used {items}.
+      const list = found?.duplicates || found?.items || [];
+      if (list.length > 0) {
+        setDuplicates({
+          items: list,
+          count: found?.count ?? list.length,
+          anonymous: Boolean(found?.anonymous),
+        });
+        return; // wait for the user to confirm with "Submit anyway"
       }
       await submit(body);
     } catch (err) {
