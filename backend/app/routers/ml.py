@@ -1,8 +1,9 @@
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..config import settings
+from ..security import require_staff
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 
@@ -16,7 +17,7 @@ class DuplicateRequest(BaseModel):
     building_no: int | None = None
 
 
-@router.post("/find-duplicates")
+@router.post("/find-duplicates", dependencies=[Depends(require_staff)])
 async def find_duplicates(req: DuplicateRequest):
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -26,5 +27,5 @@ async def find_duplicates(req: DuplicateRequest):
             )
             res.raise_for_status()
             return res.json()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"ML service unavailable: {exc}") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="ML service unavailable") from exc
