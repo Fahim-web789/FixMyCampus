@@ -38,7 +38,7 @@ export default function ReportForm({ onSubmitted }) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
-  const [duplicates, setDuplicates] = useState({ count: 0, items: [], anonymous: false });
+  const [duplicates, setDuplicates] = useState(null);
 
   const change = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
@@ -72,7 +72,7 @@ export default function ReportForm({ onSubmitted }) {
     try {
       const ticket = await api.createTicket(body);
       setCreated(ticket);
-      setDuplicates({ count: 0, items: [], anonymous: false });
+      setDuplicates(null);
       setForm(EMPTY_FORM);
       onSubmitted?.(ticket);
     } catch (err) {
@@ -84,16 +84,17 @@ export default function ReportForm({ onSubmitted }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setCreated(null);
+    setDuplicates(null);
+
     const body = payload();
 
     if (body.title.length < 3) return setError("Please write a short title.");
+    if (body.title.length > 150) return setError("Title is too long (max 150 characters).");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
     if (!body.room) return setError("Room is required.");
-
-    setError("");
-    setCreated(null);
-    setDuplicates({ count: 0, items: [], anonymous: false });
 
     setChecking(true);
     try {
@@ -103,18 +104,20 @@ export default function ReportForm({ onSubmitted }) {
         apartment: body.apartment,
         buildingNo: body.building_no,
       });
-      if (found.count > 0) {
+      // The backend answers {duplicates, count, anonymous}; older builds used {items}.
+      const list = found?.duplicates || found?.items || [];
+      if (list.length > 0) {
         setDuplicates({
-          count: found.count,
-          items: found.duplicates || [],
-          anonymous: !!found.anonymous,
+          items: list,
+          count: found?.count ?? list.length,
+          anonymous: Boolean(found?.anonymous),
         });
-        return; // wait for the user to confirm
+        return; // wait for the user to confirm with "Submit anyway"
       }
       await submit(body);
     } catch (err) {
       console.warn("duplicate check failed:", err.message);
-      await submit(body);
+      await submit(body); // never block a report because the ML service is down
     } finally {
       setChecking(false);
     }
@@ -125,8 +128,8 @@ export default function ReportForm({ onSubmitted }) {
   const disabled = busy || checking;
 
   return (
-    <div className="stack">
-      {duplicates.count > 0 && (
+    <div className="form-wrap">
+      {duplicates !== null && (
         <div className="alert warning">
           <strong>Similar report already exists</strong>
           <p className="muted small">
@@ -156,11 +159,7 @@ export default function ReportForm({ onSubmitted }) {
             >
               Submit anyway
             </button>
-            <button
-              type="button"
-              className="btn-ghost small"
-              onClick={() => setDuplicates({ count: 0, items: [], anonymous: false })}
-            >
+            <button type="button" className="ghost" onClick={() => setDuplicates(null)}>
               Cancel
             </button>
           </div>
