@@ -15,6 +15,23 @@ services:
       timeout: 5s
       retries: 10
 
+  ml:
+    build: ./ml-service
+    ports:
+      - "8001:8001"
+    environment:
+      INDEX_PATH: /data/index.pt
+    volumes:
+      - ml_index:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health', timeout=3).status==200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 240s
+
   backend:
     build: ./backend
     ports:
@@ -23,19 +40,16 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/ticketdb
       ML_SERVICE_URL: http://ml:8001
       CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
-      SECRET_KEY:
-      ADMIN_PASSWORD:
+      SECRET_KEY: ${SECRET_KEY:-fixmycampus-dev-secret-change-me-0123456789}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@fixmycampus.edu}
       ADMIN_NAME: ${ADMIN_NAME:-Campus Admin}
       TOKEN_EXPIRE_MINUTES: ${TOKEN_EXPIRE_MINUTES:-10080}
     depends_on:
       db:
         condition: service_healthy
-
-  ml:
-    build: ./ml-service
-    ports:
-      - "8001:8001"
+      ml:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -46,3 +60,4 @@ services:
 
 volumes:
   db_data:
+  ml_index:
