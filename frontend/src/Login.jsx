@@ -30,120 +30,89 @@ export default function Login() {
   };
 
   return (
-    <div className="auth-shell">
-      <div className="auth-hero">
-        <div className="brand-mark big">F</div>
-        <h1 className="auth-title">
-          Fix<span>My</span>Campus
-        </h1>
-        <p className="auth-tagline">
-          Report a broken lamp at midnight. Get it fixed before the weekend.
+    <main className="app-container">
+      <div className="form-wrap">
+        <div className="view-switch">
+          <button
+            type="button"
+            className={mode === "login" ? "active" : ""}
+            onClick={() => {
+              setMode("login");
+              setError("");
+            }}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            className={mode === "register" ? "active" : ""}
+            onClick={() => {
+              setMode("register");
+              setError("");
+            }}
+          >
+            Create account
+          </button>
+        </div>
+
+        <h2>{mode === "login" ? "Welcome back" : "Join FixMyCampus"}</h2>
+        <p className="muted">
+          {mode === "login"
+            ? "Log in to report an issue and follow its progress."
+            : "Students create a free account with a campus email."}
         </p>
 
-        <ul className="hero-list">
-          <li>
-            <span className="dot" /> AI sorts the category, priority and expected fix time
-          </li>
-          <li>
-            <span className="dot" /> Duplicate detection stops the same report twice
-          </li>
-          <li>
-            <span className="dot" /> Live status updates from the maintenance team
-          </li>
-        </ul>
+        <form onSubmit={submit} className="auth-form">
+          {mode === "register" && (
+            <>
+              <label htmlFor="fullName">Full name</label>
+              <input
+                id="fullName"
+                name="fullName"
+                value={form.fullName}
+                onChange={change}
+                placeholder="Full name"
+                autoComplete="name"
+                required
+              />
+            </>
+          )}
 
-        <div className="hero-glow" />
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value={form.email}
+            onChange={change}
+            placeholder="you@yun.edu"
+            autoComplete="email"
+            required
+          />
+
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            value={form.password}
+            onChange={change}
+            placeholder={mode === "register" ? "At least 8 characters" : "••••••••"}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            required
+          />
+
+          {error && <div className="alert warning">{error}</div>}
+
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy
+              ? "Please wait..."
+              : mode === "login"
+              ? "Log in"
+              : "Create my account"}
+          </button>
+        </form>
       </div>
-
-      <div className="auth-panel">
-        <div className="auth-card">
-          <div className="tab-switch">
-            <button
-              type="button"
-              className={mode === "login" ? "active" : ""}
-              onClick={() => {
-                setMode("login");
-                setError("");
-              }}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              className={mode === "register" ? "active" : ""}
-              onClick={() => {
-                setMode("register");
-                setError("");
-              }}
-            >
-              Create account
-            </button>
-          </div>
-
-          <h2>{mode === "login" ? "Welcome back" : "Join FixMyCampus"}</h2>
-          <p className="muted">
-            {mode === "login"
-              ? "Log in to report an issue and follow its progress."
-              : "Students create a free account with a campus email."}
-          </p>
-
-          <form onSubmit={submit} className="auth-form">
-            {mode === "register" && (
-              <>
-                <label htmlFor="fullName">Full name</label>
-                <input
-                  id="fullName"
-                  name="fullName"
-                  value={form.fullName}
-                  onChange={change}
-                  placeholder="Fahim Ahmed"
-                  autoComplete="name"
-                  required
-                />
-              </>
-            )}
-
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={change}
-              placeholder="you@yun.edu"
-              autoComplete="email"
-              required
-            />
-
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={change}
-              placeholder={mode === "register" ? "At least 8 characters" : "••••••••"}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              required
-            />
-
-            {error && <div className="alert warning">{error}</div>}
-
-            <button type="submit" className="btn-primary" disabled={busy}>
-              {busy
-                ? "Please wait..."
-                : mode === "login"
-                ? "Log in"
-                : "Create my account"}
-            </button>
-          </form>
-
-          <div className="demo-hint">
-            <strong>Demo admin</strong>
-            <span>admin@fixmycampus.edu · admin12345</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    </main>
   );
 }
