@@ -22,7 +22,12 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/ticketdb
       ML_SERVICE_URL: http://ml:8001
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
+      SECRET_KEY:
+      ADMIN_PASSWORD:
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@fixmycampus.edu}
+      ADMIN_NAME: ${ADMIN_NAME:-Campus Admin}
+      TOKEN_EXPIRE_MINUTES: ${TOKEN_EXPIRE_MINUTES:-10080}
     depends_on:
       db:
         condition: service_healthy

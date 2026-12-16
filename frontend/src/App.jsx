@@ -1,10 +1,20 @@
-import React from 'react';
+import React from "react";
+import { AuthProvider, useAuth } from "./auth.jsx";
+import Login from "./Login.jsx";
 import { useState } from "react";
 import ReportForm from "./ReportForm.jsx";
 import TicketList from "./TicketList.jsx";
 
 export default function App() {
+  return <AuthProvider><Reports /></AuthProvider>;
+}
+
+function Reports() {
+  const { user, booting, logout } = useAuth();
   const [view, setView] = useState("report");
+
+  if (booting) return null;
+  if (!user) return <Login />;
 
   return (
     <main className="app-container">
@@ -20,6 +30,7 @@ export default function App() {
         <button onClick={() => setView("list")} className={view === "list" ? "active" : ""}>
           View Tickets
         </button>
+        <button type="button" onClick={logout}>Log out</button>
       </div>
 
       <div className="content-area">
