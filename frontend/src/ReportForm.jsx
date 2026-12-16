@@ -89,6 +89,7 @@ export default function ReportForm({ onSubmitted }) {
     setDuplicates(null);
 
     if (body.title.length < 3) return setError("Please write a short title.");
+    if (body.title.length > 150) return setError("Title is too long (max 150 characters).");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
     if (!body.room) return setError("Room is required.");
@@ -114,7 +115,7 @@ export default function ReportForm({ onSubmitted }) {
       await submit(body);
     } catch (err) {
       console.warn("duplicate check failed:", err.message);
-      await submit(body);
+      await submit(body); // never block a report because the ML service is down
     } finally {
       setChecking(false);
     }
