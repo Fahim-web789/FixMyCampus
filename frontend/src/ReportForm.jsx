@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 const LOCATION_TREE = {
@@ -38,7 +38,17 @@ export default function ReportForm({ onSubmitted }) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
-  const [duplicates, setDuplicates] = useState(null);
+  const [duplicates, setDuplicates] = useState({ count: 0, items: [], anonymous: false });
+  const dupRef = useRef(null);
+
+  // The warning renders at the top of a long form, while the submit button sits
+  // at the bottom. Without scrolling, a blocked submission looks like a dead
+  // button, so the alert is brought into view as soon as it appears.
+  useEffect(() => {
+    if (duplicates.count > 0 && dupRef.current) {
+      dupRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [duplicates.count]);
 
   const change = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
@@ -72,7 +82,7 @@ export default function ReportForm({ onSubmitted }) {
     try {
       const ticket = await api.createTicket(body);
       setCreated(ticket);
-      setDuplicates(null);
+      setDuplicates({ count: 0, items: [], anonymous: false });
       setForm(EMPTY_FORM);
       onSubmitted?.(ticket);
     } catch (err) {
@@ -84,20 +94,17 @@ export default function ReportForm({ onSubmitted }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setCreated(null);
-    setDuplicates(null);
+    if (checking || busy) return;
+    const body = payload();
 
     if (body.title.length < 3) return setError("Please write a short title.");
-    if (body.title.length > 150) return setError("Title is too long (max 150 characters).");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
     if (!body.room) return setError("Room is required.");
 
-    if (payload.title.length < 3 || payload.title.length > 150 || payload.description.length < 5 || !payload.room) {
-      setError("Enter a title (3–150 characters), a description (at least 5 characters) and a room.");
-      return;
-    }
+    setError("");
+    setCreated(null);
+    setDuplicates({ count: 0, items: [], anonymous: false });
 
     setChecking(true);
     try {
@@ -107,15 +114,18 @@ export default function ReportForm({ onSubmitted }) {
         apartment: body.apartment,
         buildingNo: body.building_no,
       });
-      const list = found?.duplicates || [];
-      if (found?.count > 0 || list.length > 0) {
-        setDuplicates(list);
+      if (found.count > 0) {
+        setDuplicates({
+          count: found.count,
+          items: found.duplicates || [],
+          anonymous: !!found.anonymous,
+        });
         return; // wait for the user to confirm
       }
       await submit(body);
     } catch (err) {
       console.warn("duplicate check failed:", err.message);
-      await submit(body); // never block a report because the ML service is down
+      await submit(body);
     } finally {
       setChecking(false);
     }
@@ -126,9 +136,9 @@ export default function ReportForm({ onSubmitted }) {
   const disabled = busy || checking;
 
   return (
-    <div className="form-wrap">
-      {duplicates !== null && (
-        <div className="alert warning">
+    <div className="stack">
+      {duplicates.count > 0 && (
+        <div className="alert warning" ref={dupRef}>
           <strong>Similar report already exists</strong>
           <p className="muted small">
             {duplicates.anonymous
@@ -157,7 +167,11 @@ export default function ReportForm({ onSubmitted }) {
             >
               Submit anyway
             </button>
-            <button type="button" className="ghost" onClick={() => setDuplicates(null)}>
+            <button
+              type="button"
+              className="btn-ghost small"
+              onClick={() => setDuplicates({ count: 0, items: [], anonymous: false })}
+            >
               Cancel
             </button>
           </div>
@@ -202,7 +216,7 @@ export default function ReportForm({ onSubmitted }) {
         </div>
       )}
 
-      {error && <div className="alert warning">{error}</div>}
+      {error && <div className="alert warning" ref={dupRef}>{error}</div>}
 
       <form className="report-form" onSubmit={handleSubmit}>
         <div className="field">
@@ -307,10 +321,27 @@ export default function ReportForm({ onSubmitted }) {
           </div>
         </div>
 
-        <button type="submit" className="btn-primary" disabled={disabled}>
-          {checking ? "Checking for duplicates..." : busy ? "Submitting..." : "Submit report"}
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={disabled || duplicates.count > 0}
+        >
+          {checking
+            ? "Checking for duplicates..."
+            : busy
+              ? "Submitting..."
+              : duplicates.count > 0
+                ? "Resolve the warning above"
+                : "Submit report"}
         </button>
+        {duplicates.count > 0 && (
+          <p className="muted small dup-inline">
+            {duplicates.count} similar report{duplicates.count > 1 ? "s" : ""} already
+            exist — read the warning above, then choose “Submit anyway” or “Cancel”.
+          </p>
+        )}
       </form>
     </div>
   );
 }
+//（注：内容由AI生成）
