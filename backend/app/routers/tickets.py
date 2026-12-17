@@ -463,4 +463,3 @@ def update_status(
     db.commit()
     db.refresh(ticket)
     return _ticket_dict(ticket)
-#（注：内容由AI生成）
