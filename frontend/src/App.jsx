@@ -44,7 +44,7 @@ function Shell() {
     ? [
         { id: "dashboard", label: "Dashboard" },
         { id: "reports", label: "All reports" },
-        { id: "people", label: "People" },
+        ...(isOwner ? [{ id: "people", label: "People" }] : []),
       ]
     : [
         { id: "reports", label: "My reports" },
