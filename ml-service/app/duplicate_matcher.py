@@ -1,13 +1,3 @@
-"""In-memory vector index for semantic search and duplicate detection.
-
-The old version kept the index only in RAM, so every `docker compose restart`
-(or a rebuild) silently emptied it and semantic search returned nothing forever.
-Now the index is:
-  * rebuilt from the database by the backend on startup (see backend/app/main.py), and
-  * persisted to disk (INDEX_PATH, /data/index.pt inside the container),
-so restarts no longer lose it.
-"""
-
 import os
 import re
 import threading

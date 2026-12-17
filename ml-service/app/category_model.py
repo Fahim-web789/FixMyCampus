@@ -1,14 +1,3 @@
-"""Category + priority + summary prediction.
-
-Fixed compared with the previous version:
-1. Uses the shared embedding model (it used to load a second full copy).
-2. Reference category embeddings are cached (they were re-encoded on every request).
-3. Returns a `summary`. The backend already expected it, but the ML service never
-   sent it, so every ticket showed "No summary available".
-4. Escalates priority on emergency keywords (leak, fire, gas, no water ...).
-5. Does not force a wrong category when the match confidence is very low.
-"""
-
 import re
 
 from .embedding import encode

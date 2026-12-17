@@ -1,23 +1,3 @@
-"""Offline evaluation of the ML component.
-
-The course guideline asks for "model evaluation using appropriate metrics", so
-this script produces the numbers we quote in the report:
-
-  1. Category classification  - accuracy, macro precision/recall/F1, per-class
-     scores and a confusion matrix, on a hand-labelled set of 85 reports.
-  2. Priority suggestion      - agreement with the labels written by the
-     annotator (the priority layer is rule-based on purpose, see the report).
-  3. Duplicate / semantic retrieval - Exact@1, Topic@1, Recall@3 and MRR on 22
-     paraphrased queries against the 85 indexed reports.
-
-Run it from the ml-service folder:
-
-    python evaluation/evaluate.py
-
-It writes evaluation/results.json and evaluation/results.md next to this file.
-The embedding model is CPU-only, the whole run takes ~20 seconds.
-"""
-
 import csv
 import json
 import os
