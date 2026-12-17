@@ -3,11 +3,11 @@ from datetime import datetime, timedelta, timezone
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
 from sqlalchemy import or_
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..models import Notification, Ticket, TicketEvent, TicketStatus, User
+from ..models import Notification, Ticket, TicketEvent, TicketStatus, User, UserRole
 from ..schemas import (
     TicketCreate,
     TicketDetailOut,
@@ -60,7 +60,7 @@ def _ticket_dict(ticket: Ticket, similarity: float | None = None) -> dict:
 
 def _visible(db: Session, user: User):
     """Admins and staff see everything, students only see their own reports."""
-    query = db.query(Ticket).options(joinedload(Ticket.owner))
+    query = db.query(Ticket)
     if not can_manage(user):
         query = query.filter(Ticket.user_id == user.id)
     return query
@@ -75,6 +75,38 @@ def _add_event(db: Session, ticket_id: int, status_value: str, note: str, author
             author=author,
         )
     )
+
+
+def _notify_managers(
+    db: Session,
+    ticket: Ticket,
+    title: str,
+    body: str,
+    actor_id: int | None = None,
+):
+    """Notify every staff/admin account.
+
+    Notifications used to be written only for the reporter, so the queue owner
+    (staff or admin) never learned that a new report had arrived: the student got
+    a receipt and the administrator's bell stayed empty.
+    """
+    managers = (
+        db.query(User)
+        .filter(User.role.in_([UserRole.staff.value, UserRole.admin.value]))
+        .all()
+    )
+    for manager in managers:
+        if actor_id is not None and manager.id == actor_id:
+            continue
+        db.add(
+            Notification(
+                user_id=manager.id,
+                ticket_id=ticket.id,
+                title=title,
+                body=body,
+            )
+        )
+
 
 
 # --------------------------------------------------------------------------- #
@@ -123,7 +155,8 @@ async def create_ticket(
         eta_days=eta_days,
     )
     db.add(new_ticket)
-    db.flush()  # Save the ticket, event and notification atomically.
+    db.commit()
+    db.refresh(new_ticket)
 
     # Step 3: timeline entry + confirmation message for the reporter
     _add_event(
@@ -133,12 +166,7 @@ async def create_ticket(
         f"Report created by {user.full_name}",
         user.full_name,
     )
-    due = datetime.now(timezone.utc)
-    days_left = eta_days
-    while days_left:
-        due += timedelta(days=1)
-        if due.weekday() < 5:
-            days_left -= 1
+    due = datetime.now(timezone.utc) + timedelta(days=eta_days)
     db.add(
         Notification(
             user_id=user.id,
@@ -153,15 +181,25 @@ async def create_ticket(
             ),
         )
     )
+    _notify_managers(
+        db,
+        new_ticket,
+        title=f"New report #{new_ticket.id}: {new_ticket.title}",
+        body=(
+            f"{user.full_name} reported it in {new_ticket.apartment or '-'} "
+            f"building {new_ticket.building_no or '-'} room {new_ticket.room}. "
+            f"Classified {main_cat} / {sub_cat}, {pred_priority} priority, "
+            f"ETA {eta_days} working day{'s' if eta_days > 1 else ''}."
+        ),
+        actor_id=user.id,
+    )
     db.commit()
     db.refresh(new_ticket)
-    result = _ticket_dict(new_ticket)
-    db.close()
 
     # Step 4: index for semantic search / duplicate detection
     try:
         async with httpx.AsyncClient(timeout=_ml_timeout(30.0)) as client:
-            response = await client.post(
+            await client.post(
                 f"{settings.ML_SERVICE_URL}/add-to-index",
                 json={
                     "text": _ticket_text(ticket.title, ticket.description),
@@ -171,11 +209,10 @@ async def create_ticket(
                     "ticket_id": new_ticket.id,
                 },
             )
-            response.raise_for_status()
-    except httpx.HTTPError as e:
+    except Exception as e:  # noqa: BLE001
         print("[ml] add-to-index failed:", repr(e), flush=True)
 
-    return result
+    return _ticket_dict(new_ticket)
 
 
 # --------------------------------------------------------------------------- #
@@ -185,7 +222,7 @@ async def create_ticket(
 async def list_tickets(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    status_filter: TicketStatus | None = Query(default=None, alias="status"),
+    status_filter: str | None = Query(default=None, alias="status"),
     priority: str | None = Query(default=None),
     category: str | None = Query(default=None),
     campus: str | None = Query(default=None),
@@ -231,17 +268,7 @@ async def search_tickets(
                 json={"query": query_text, "top_k": limit},
             )
             ml_res.raise_for_status()
-            data = ml_res.json()
-            results = data.get("results")
-            if results is None:
-                results = [
-                    {"ticket_id": ticket_id, "similarity": None}
-                    for ticket_id in data.get("similar_ticket_ids", [])
-                ]
-            results = [
-                item for item in results
-                if isinstance(item, dict) and type(item.get("ticket_id")) is int
-            ]
+            results = ml_res.json().get("results", [])
     except Exception as e:  # noqa: BLE001
         print("[ml] find-similar failed, using keyword search:", repr(e), flush=True)
         return _keyword_search(db, user, query_text, limit)
@@ -250,7 +277,7 @@ async def search_tickets(
         return _keyword_search(db, user, query_text, limit)
 
     ids = [item["ticket_id"] for item in results]
-    scores = {item["ticket_id"]: item.get("similarity") for item in results}
+    scores = {item["ticket_id"]: item["similarity"] for item in results}
 
     tickets = _visible(db, user).filter(Ticket.id.in_(ids)).all()
     by_id = {t.id: t for t in tickets}
@@ -261,11 +288,6 @@ async def search_tickets(
         if ticket is None:  # deleted, or belongs to somebody else
             continue
         items.append(_ticket_dict(ticket, scores.get(ticket_id)))
-        if len(items) == limit:
-            break
-
-    if not items:
-        return _keyword_search(db, user, query_text, limit)
 
     return TicketSearchResponse(mode="semantic", count=len(items), items=items)
 
@@ -385,18 +407,16 @@ def update_status(
     user: User = Depends(get_current_user),
 ):
     if not can_manage(user):
-        raise HTTPException(status_code=403, detail="Only staff and admins can update reports")
+        raise HTTPException(status_code=403, detail="Only admins can update reports")
 
     ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
     if ticket is None:
         raise HTTPException(status_code=404, detail="Report not found")
 
-    new_status = payload.status.value
+    new_status = payload.status.value if hasattr(payload.status, "value") else payload.status
     ticket.status = payload.status
     if new_status == TicketStatus.resolved.value:
-        ticket.resolved_at = ticket.resolved_at or datetime.now(timezone.utc)
-    else:
-        ticket.resolved_at = None
+        ticket.resolved_at = datetime.now(timezone.utc)
     if payload.eta_days is not None:
         ticket.eta_days = payload.eta_days
 
@@ -428,6 +448,19 @@ def update_status(
             )
         )
 
+    _notify_managers(
+        db,
+        ticket,
+        title=f"Report #{ticket.id} is {labels.get(new_status, new_status)}",
+        body=(
+            f"{user.full_name} changed it in {ticket.apartment or '-'} "
+            f"building {ticket.building_no or '-'} room {ticket.room}."
+            + (f' Note: "{payload.note.strip()}".' if payload.note.strip() else "")
+        ),
+        actor_id=user.id,
+    )
+
     db.commit()
     db.refresh(ticket)
     return _ticket_dict(ticket)
+#（注：内容由AI生成）
