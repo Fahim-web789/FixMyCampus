@@ -111,4 +111,6 @@ export const api = {
   // admin
   stats: () => request("/admin/stats"),
   users: () => request("/admin/users"),
+  setRole: (id, role) =>
+    request(`/admin/users/${id}/role`, { method: "PATCH", body: { role } }),
 };
