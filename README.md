@@ -8,7 +8,7 @@ The whole system is four Docker containers. Nothing else has to be installed.
 
 | Service | Container | Port | Image base |
 |---|---|---|---|
-| Frontend (nginx + React build) | `fixmycampus_frontend` | 80 | `nginx:alpine` |
+| Frontend (nginx + React build) | `fixmycampus_frontend` | 3000 → 80 | `nginx:alpine` |
 | Backend (FastAPI) | `fixmycampus_backend` | 8000 | `python:3.11-slim` |
 | ML service (FastAPI + sentence-transformers) | `fixmycampus_ml` | 8001 | `python:3.11-slim` + CPU torch |
 | Database (PostgreSQL 16) | `fixmycampus_db` | 5432 | `postgres:16-alpine` |
@@ -25,7 +25,7 @@ The whole system is four Docker containers. Nothing else has to be installed.
 | RAM | 8 GB | ML container peaks around 1.2 GB while loading the model |
 | Free disk | 10 GB | Images ≈ 2.5 GB, plus volumes |
 | Network | during the **build** only | The embedding model and pip packages are downloaded once at build time |
-| Free ports | 80, 8000, 8001, 5432 | Anything already listening must be stopped |
+| Free ports | 3000, 8000, 8001, 5432 | Anything already listening must be stopped |
 
 **Optional** — only if you want to run a service outside Docker
 
@@ -95,7 +95,7 @@ curl http://localhost:8001/health     # {"status":"healthy","index_size":0}
 curl http://localhost:8000/health     # {"status":"ok","ml_service":"healthy"}
 ```
 
-Then open **http://localhost** and log in with the seeded admin account.
+Then open **http://127.0.0.1:3000** and log in with the seeded admin account.
 
 > `index_size: 0` is correct on a fresh database — there are no tickets yet.
 
@@ -147,7 +147,7 @@ Change the **host** side only, never the container side:
 ```yaml
   frontend:
     ports:
-      - "3000:80"        # app on http://localhost:8080
+      - "3000:80"        # app on http://127.0.0.1:3000
   backend:
     ports:
       - "8000:8000"
@@ -159,7 +159,8 @@ Change the **host** side only, never the container side:
       - "5432:5432"      # optional to publish; needed only for external tools
 ```
 
-If you move the frontend off port 80, add the new origin to `CORS_ORIGINS`.
+The frontend is published on host port **3000** because port 80 is often taken on
+Windows. Change the mapping only if 3000 is busy, and add the new origin to `CORS_ORIGINS`.
 
 ### 3.4 GPU (optional)
 
@@ -212,7 +213,7 @@ What happens on `docker compose up -d`:
 
 ### 4.2 First 5 minutes in the app
 
-1. **http://localhost** → log in as `admin@fixmycampus.edu` / `admin12345`.
+1. **http://127.0.0.1:3000** → log in as `admin@fixmycampus.edu` / `admin12345`.
 2. **Register a student** on the register screen (any email that looks real).
 3. As the student, submit a report: pick campus → area → apartment → building →
    room, write something like *"the ceiling light in room 204 flickers and goes
@@ -285,7 +286,7 @@ docker system prune -f         # reclaim dangling layers (safe)
 | 1 | `docker compose ps` | 4 containers; `db` and `ml-service` (healthy) |
 | 2 | `curl localhost:8001/health` | `{"status":"healthy","index_size":N}` |
 | 3 | `curl localhost:8000/health` | `{"status":"ok","ml_service":"healthy"}` |
-| 4 | `http://localhost` loads | login screen, ivory background, no console errors |
+| 4 | `http://127.0.0.1:3000` loads | login screen, ivory background, no console errors |
 | 5 | admin login | dashboard KPIs, report queue, user list |
 | 6 | submit a report as a student | category, priority, ETA in the receipt |
 | 7 | submit a near-identical report | duplicate warning with similarity %, submit blocked |
