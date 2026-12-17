@@ -1,10 +1,3 @@
-"""Single shared embedding model.
-
-Both category_model.py and duplicate_matcher.py used to load their own copy of
-all-MiniLM-L6-v2, which wasted ~200 MB of RAM (and GPU memory). This module is
-the only place that loads the model.
-"""
-
 from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "all-MiniLM-L6-v2"
