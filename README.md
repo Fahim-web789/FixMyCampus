@@ -147,7 +147,7 @@ Change the **host** side only, never the container side:
 ```yaml
   frontend:
     ports:
-      - "8080:80"        # app on http://localhost:8080
+      - "3000:80"        # app on http://localhost:8080
   backend:
     ports:
       - "8000:8000"
