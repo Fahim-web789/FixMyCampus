@@ -114,4 +114,3 @@ export const api = {
   setRole: (id, role) =>
     request(`/admin/users/${id}/role`, { method: "PATCH", body: { role } }),
 };
-//（注：内容由AI生成）

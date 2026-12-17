@@ -1,39 +1,33 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import Login from "./Login.jsx";
-import { useState } from "react";
 import ReportForm from "./ReportForm.jsx";
 import TicketList from "./TicketList.jsx";
 import Dashboard from "./Dashboard.jsx";
 import Users from "./Users.jsx";
 import NotificationBell from "./Notifications.jsx";
 
-export default function App() {
-  return <AuthProvider><Reports /></AuthProvider>;
-}
+const initials = (name = "") =>
+  name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
 
-function Reports() {
-  const { user, booting, logout } = useAuth();
-  const [view, setView] = useState("report");
+function Shell() {
+  const { user, booting, logout, isAdmin, isOwner } = useAuth();
+  const [view, setView] = useState("reports");
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  if (booting) return null;
-  if (!user) return <Login />;
+  useEffect(() => {
+    if (user) setView(isAdmin ? "dashboard" : "reports");
+  }, [user, isAdmin]);
 
-  return (
-    <main className="app-container">
-      <header className="app-header">
-        <h1>FixMyCampus</h1>
-        <p>AI-Powered Campus Issue Reporting</p>
-      </header>
-
-      <div className="view-switch">
-        <button onClick={() => setView("report")} className={view === "report" ? "active" : ""}>
-          Report Issue
-        </button>
-        <button onClick={() => setView("list")} className={view === "list" ? "active" : ""}>
-          View Tickets
-        </button>
-        <button type="button" onClick={logout}>Log out</button>
+  if (booting) {
+    return (
+      <div className="boot">
+        <span className="boot-dot" /> Loading FixMyCampus...
       </div>
     );
   }
@@ -50,7 +44,7 @@ function Reports() {
     ? [
         { id: "dashboard", label: "Dashboard" },
         { id: "reports", label: "All reports" },
-        { id: "people", label: "People" },
+        ...(isOwner ? [{ id: "people", label: "People" }] : []),
       ]
     : [
         { id: "reports", label: "My reports" },
