@@ -97,14 +97,12 @@ export default function ReportForm({ onSubmitted }) {
     if (checking || busy) return;
     const body = payload();
 
+    const body = payload();
+
     if (body.title.length < 3) return setError("Please write a short title.");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
     if (!body.room) return setError("Room is required.");
-
-    setError("");
-    setCreated(null);
-    setDuplicates({ count: 0, items: [], anonymous: false });
 
     setChecking(true);
     try {
@@ -114,13 +112,15 @@ export default function ReportForm({ onSubmitted }) {
         apartment: body.apartment,
         buildingNo: body.building_no,
       });
-      if (found.count > 0) {
+      // The backend answers {duplicates, count, anonymous}; older builds used {items}.
+      const list = found?.duplicates || found?.items || [];
+      if (list.length > 0) {
         setDuplicates({
-          count: found.count,
-          items: found.duplicates || [],
-          anonymous: !!found.anonymous,
+          items: list,
+          count: found?.count ?? list.length,
+          anonymous: Boolean(found?.anonymous),
         });
-        return; // wait for the user to confirm
+        return; // wait for the user to confirm with "Submit anyway"
       }
       await submit(body);
     } catch (err) {
