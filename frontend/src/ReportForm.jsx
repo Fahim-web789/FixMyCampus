@@ -97,8 +97,6 @@ export default function ReportForm({ onSubmitted }) {
     if (checking || busy) return;
     const body = payload();
 
-    const body = payload();
-
     if (body.title.length < 3) return setError("Please write a short title.");
     if (body.description.length < 5) return setError("Please describe the problem.");
     if (!body.apartment) return setError("Please pick the apartment / area.");
