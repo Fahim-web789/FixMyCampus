@@ -1,17 +1,24 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Ticket, TicketStatus, User
+from ..models import Ticket, TicketStatus, User, UserRole
 from ..schemas import StatsOut
-from ..security import require_admin, require_staff
+from ..security import require_admin
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
+VALID_ROLES = {role.value for role in UserRole}
+
+
+class RoleIn(BaseModel):
+    role: str
+
 
 @router.get("/stats", response_model=StatsOut)
-def stats(db: Session = Depends(get_db), _: User = Depends(require_staff)):
+def stats(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     total = db.query(func.count(Ticket.id)).scalar() or 0
 
     def count_status(value: str) -> int:
@@ -82,3 +89,56 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(require_admin)):
         }
         for user, count in rows
     ]
+
+
+@router.patch("/users/{user_id}/role")
+def set_user_role(
+    user_id: int,
+    payload: RoleIn,
+    db: Session = Depends(get_db),
+    current: User = Depends(require_admin),
+):
+    """Admin-only role change. Registration always creates students, so this is
+    the only way (short of SQL) to create staff accounts."""
+    role = (payload.role or "").strip().lower()
+    if role not in VALID_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"role must be one of {sorted(VALID_ROLES)}",
+        )
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.id == current.id:
+        raise HTTPException(status_code=409, detail="You cannot change your own role")
+
+    if user.role == UserRole.admin.value and role != UserRole.admin.value:
+        others = (
+            db.query(func.count(User.id))
+            .filter(User.role == UserRole.admin.value, User.id != user.id)
+            .scalar()
+            or 0
+        )
+        if others == 0:
+            raise HTTPException(
+                status_code=409, detail="At least one admin account must remain"
+            )
+
+    user.role = role
+    db.commit()
+    db.refresh(user)
+
+    reports = (
+        db.query(func.count(Ticket.id)).filter(Ticket.user_id == user.id).scalar() or 0
+    )
+    return {
+        "id": user.id,
+        "full_name": user.full_name,
+        "email": user.email,
+        "role": user.role,
+        "reports": reports,
+        "created_at": user.created_at,
+    }
+#（注：内容由AI生成）
